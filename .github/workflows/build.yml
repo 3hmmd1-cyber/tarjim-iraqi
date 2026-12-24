@@ -1,0 +1,33 @@
+name: Build IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip source
+        run: unzip -q Tarjim-Iraqi-source.zip
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build unsigned IPA
+        working-directory: tarjim-src
+        run: |
+          xcodegen generate
+          xcodebuild -project Tarjim.xcodeproj -target Tarjim -configuration Release -sdk iphoneos SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          APP="build/Release-iphoneos/Tarjim.app"
+          test -d "$APP/PlugIns/TarjimKeyboard.appex"
+          codesign -f -s - --entitlements Keyboard/Keyboard.entitlements "$APP/PlugIns/TarjimKeyboard.appex"
+          codesign -f -s - --entitlements App/Tarjim.entitlements "$APP"
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          (cd dist && zip -qry Tarjim-Iraqi.ipa Payload)
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tarjim-Iraqi-ipa
+          path: tarjim-src/dist/Tarjim-Iraqi.ipa
